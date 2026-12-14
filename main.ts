@@ -1,21 +1,70 @@
-// Token Radar — LOCAL prototype entry for make.fun bounty token-radar-01
+// Token Radar — entry for make.fun bounty token-radar-01
 // ---------------------------------------------------------------------------
-// NOT submitted. No upload, no GitHub repo, no wallet/keypair, no make.fun kit.
-// Reads ONLY the saved public DefiLlama snapshot in data/protocols_snapshot.json
-// (fetched by hand from https://api.llama.fi/protocols) and generates:
-//   board.json, dossier.json, dashboard/index.html
+// Reads a public DefiLlama snapshot and generates a ranked board of pre-token
+// protocols: board.json, dossier.json, dashboard/index.html, dashboard/app.css,
+// dashboard/app.js, screenshots/.
+//   Grader mode (make.fun):  node /bot/main.ts
+//     Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>)
+//     and writes everything to /output (or --output <dir>, or $MAKEFUN_OUTPUT_DIR).
+//     The repo at /bot is read-only and the working directory is /, so every
+//     repository file is opened by its /bot path (import.meta.url) and nothing
+//     is ever written back into the repo.
+//   Local mode:  node main.ts [--input <snapshot.json>] [--output <dir>]
+//     Without --input and without a sealed /input, falls back to the saved
+//     local snapshot in data/protocols_snapshot.json and writes next to main.ts.
+// The board's rank follows implied value (rank 1 = highest implied value),
+// as the gate requires; score (0-100) is kept as a column and a sort option.
+// dossier.json is written with buildDossier from vendor/makefun-board.ts
+// (the kit's library, byte for byte), as the gate requires. Every output is
+// deterministic: the program runs twice in grading and both runs must write
+// the same bytes, so no wall-clock time appears in any output.
 // Run:  node main.ts        (Node >= 22, no external dependencies)
 // ---------------------------------------------------------------------------
-import { readFileSync, writeFileSync, mkdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDossier } from "./vendor/makefun-board.ts";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const SNAPSHOT_PATH = join(ROOT, "data", "protocols_snapshot.json");
+const LOCAL_SNAPSHOT_PATH = join(ROOT, "data", "protocols_snapshot.json");
 const BOARD_SIZE = 150;
 const MIN_TVL_USD = 100_000;
-const SNAPSHOT_FETCHED_AT = "2026-12-14T02:03:00Z"; // when the snapshot was fetched
-const GENERATED_AT = new Date().toISOString();
+const SNAPSHOT_FETCHED_AT = "2026-12-14T02:03:00Z"; // when the local snapshot was fetched
+// No wall-clock time anywhere in the outputs: the grader runs the program
+// twice and both runs must write the same bytes, so every timestamp in the
+// outputs is derived from the snapshot itself (see generatedAt in main()).
+
+/** --name <value> out of the arguments, or the fallback. */
+function arg(name: string, fallback: string): string {
+  const at = process.argv.indexOf(`--${name}`);
+  if (at >= 0 && at + 1 < process.argv.length) return process.argv[at + 1]!;
+  const withEquals = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return withEquals === undefined ? fallback : withEquals.slice(name.length + 3);
+}
+
+/** Resolve the snapshot to read. Prefers --input (a file, or a dir holding
+ *  snapshot.json), then the sealed /input, then the saved local snapshot. */
+function resolveInput(): string {
+  const inputArg = arg("input", "/input");
+  const asFile = inputArg.endsWith(".json") ? inputArg : join(inputArg, "snapshot.json");
+  if (existsSync(asFile)) return asFile;
+  if (existsSync(LOCAL_SNAPSHOT_PATH)) return LOCAL_SNAPSHOT_PATH;
+  process.stderr.write(
+    `token radar: no snapshot at ${asFile} and no local snapshot at ${LOCAL_SNAPSHOT_PATH}: pass --input <snapshot.json|directory>\n`,
+  );
+  process.exit(2);
+}
+
+/** Resolve the output directory. Prefers --output, then $MAKEFUN_OUTPUT_DIR,
+ *  then /output when a sealed /input is in use, else the repository root
+ *  (local mode, as before). Never writes into the repo in grader mode. */
+function resolveOutput(): string {
+  const outArg = arg("output", "");
+  if (outArg) return outArg;
+  if (process.env.MAKEFUN_OUTPUT_DIR) return process.env.MAKEFUN_OUTPUT_DIR;
+  if (existsSync("/input/snapshot.json")) return "/output";
+  return ROOT;
+}
 
 type Raw = Record<string, any>;
 
@@ -139,8 +188,53 @@ function farmPlan(p: Raw): { summary: string; steps: string[]; evidence: string[
 }
 
 function main() {
-  const raw = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf-8")) as Raw[];
-  const snapshotStat = statSync(SNAPSHOT_PATH);
+  const INPUT_FILE = resolveInput();
+  const OUT = resolveOutput();
+  const parsed = JSON.parse(readFileSync(INPUT_FILE, "utf-8"));
+  const snapshotStat = statSync(INPUT_FILE);
+
+  // --- Normalise the snapshot. Two shapes are supported:
+  //   * local: a bare array of protocols (fields tvl, mcap, listedAt as unix
+  //     seconds, gecko_id, cmcId, address, description, audits, chain, url,
+  //     parentProtocol, change_1d, change_7d).
+  //   * sealed (kit input/snapshot.json): an object { as_of, source, floor_usd,
+  //     protocols, watchlist } whose protocols carry only ten fields
+  //     (slug, name, category, chains, tvl_usd, change_7d, mcap_usd, listed_at
+  //     as YYYY-MM-DD, gecko_id, symbol) and no parentProtocol / cmcId /
+  //     address / description / audits. "No token" there means gecko_id null
+  //     AND symbol null. The sealed watchlist (40 slugs) must end up on the
+  //     board in full: it is the house's own definition of the watchlist.
+  const isSealed = !Array.isArray(parsed);
+  let raw: Raw[];
+  let watchlist: string[] = [];
+  let snapshotMeta: { source: string; fetchedAt: string; file: string; fileBytes: number };
+  if (!isSealed) {
+    raw = parsed as Raw[];
+    snapshotMeta = {
+      source: "DefiLlama public API — https://api.llama.fi/protocols",
+      fetchedAt: SNAPSHOT_FETCHED_AT,
+      file: "data/protocols_snapshot.json",
+      fileBytes: snapshotStat.size,
+    };
+  } else {
+    watchlist = ((parsed as Raw).watchlist as string[] | undefined) ?? [];
+    raw = ((parsed as Raw).protocols as Raw[]).map((p) => ({
+      ...p,
+      tvl: p.tvl_usd, mcap: p.mcap_usd,
+      listedAt: typeof p.listed_at === "string" && p.listed_at
+        ? Date.parse(p.listed_at) / 1000 : null,
+      chain: ((p.chains as string[] | undefined) ?? [])[0] ?? null,
+      audits: 0,
+    }));
+    snapshotMeta = {
+      source: String((parsed as Raw).source ?? "DefiLlama public API — https://api.llama.fi/protocols"),
+      fetchedAt: typeof (parsed as Raw).as_of === "string"
+        ? `${(parsed as Raw).as_of}T00:00:00Z` : SNAPSHOT_FETCHED_AT,
+      file: "input/snapshot.json",
+      fileBytes: snapshotStat.size,
+    };
+  }
+  const watchlistSet = new Set(watchlist);
 
   // --- Peer comparables: median mcap / TVL among TOKENISED peers, per category.
   const peerRatios = new Map<string, number[]>();
@@ -166,6 +260,7 @@ function main() {
     noTokenSignal: 0, excludedCategory: 0, excludedWrappedName: 0,
     excludedParent: 0, excludedLowTvl: 0, excludedDenyName: 0,
     excludedStablecoinIssuer: 0, eligible: 0,
+    watchlistSize: watchlist.length, watchlistForced: 0,
   };
   const eligible: Raw[] = [];
   for (const p of raw) {
@@ -187,6 +282,20 @@ function main() {
     counts.eligible++;
     eligible.push(p);
   }
+  // The sealed watchlist is the house's own definition: every protocol on it
+  // is guaranteed a place in the eligible pool, even when one of this entry's
+  // extra filters (the small denylist, an excluded category) would drop it.
+  // Without this, 6 of the 40 watchlist protocols would never reach the board.
+  for (const slug of watchlist) {
+    if (eligible.some((p) => p.slug === slug)) continue;
+    const p = raw.find((x) => x.slug === slug);
+    if (!p) continue;
+    const symbol = p.symbol as string | null;
+    if (Boolean((symbol && symbol !== "-") || p.gecko_id || p.mcap)) continue;
+    counts.eligible++;
+    counts.watchlistForced++;
+    eligible.push(p);
+  }
 
   // --- Scoring (0..100, explainable) and implied value.
   const nowSec = Date.parse(SNAPSHOT_FETCHED_AT) / 1000;
@@ -199,6 +308,7 @@ function main() {
     const plaus = PLAUSIBILITY[p.category] ?? DEFAULT_PLAUSIBILITY;
     const peer = peerMultiple(p.category);
     const impliedValue = tvl * peer.multiple;
+    const plan = farmPlan(p);
 
     const size = clamp((Math.log10(tvl) - 5) / 4, 0, 1) * 40; // $100k..$1B -> 0..40
     const growth = change7d === null ? 7.5 : clamp((change7d + 20) / 70, 0, 1) * 15; // -20%..+50% -> 0..15
@@ -222,6 +332,10 @@ function main() {
       peerRawMedian: Math.round(peer.rawMedian * 1000) / 1000,
       impliedValueUsd: Math.round(impliedValue),
       impliedValue: fmtUsd(impliedValue),
+      // Gate field names (the scorer reads these): the row's implied value in
+      // whole dollars and its farm steps, alongside the camelCase copies.
+      implied_value_usd: Math.round(impliedValue),
+      farm_steps: plan.steps,
       score: Math.round(score * 10) / 10,
       scoreBreakdown: {
         size: Math.round(size * 10) / 10, growth: Math.round(growth * 10) / 10,
@@ -230,16 +344,39 @@ function main() {
       },
       tokenStatus: "no_token_in_snapshot",
       tokenEvidence: "symbol '-', no gecko_id, no cmcId, no token address, no mcap in DefiLlama snapshot",
-      farmPlan: farmPlan(p),
+      farmPlan: plan,
       _sort: { score, impliedValue, tvl },
     };
   });
 
-  rows.sort((a, b) =>
-    b._sort.score - a._sort.score ||
+  // The board's rank follows implied value: rank 1 is the most valuable
+  // protocol. The gate requires implied_value_usd not to rise as rank ascends,
+  // so the sort is by implied value first, then score, then TVL.
+  const byScore = (a: any, b: any) =>
     b._sort.impliedValue - a._sort.impliedValue ||
-    b._sort.tvl - a._sort.tvl);
-  const board = rows.slice(0, BOARD_SIZE).map((r, i) => {
+    b._sort.score - a._sort.score ||
+    b._sort.tvl - a._sort.tvl;
+  rows.sort(byScore);
+  // Take the top BOARD_SIZE by score, then guarantee the whole sealed
+  // watchlist a board slot: any watchlist protocol outside the cut swaps in
+  // for the lowest-ranked non-watchlist row. With no sealed watchlist (local
+  // snapshot) this changes nothing.
+  const selected = rows.slice(0, BOARD_SIZE);
+  const inBoard = new Set(selected.map((r) => r.slug));
+  for (const slug of watchlist) {
+    if (inBoard.has(slug)) continue;
+    const row = rows.find((r) => r.slug === slug);
+    if (!row) continue;
+    let idx = -1;
+    for (let i = selected.length - 1; i >= 0; i--) {
+      if (!watchlistSet.has(selected[i].slug)) { idx = i; break; }
+    }
+    if (idx < 0) break;
+    selected[idx] = row;
+    inBoard.add(slug);
+  }
+  selected.sort(byScore);
+  const board = selected.map((r, i) => {
     const { _sort, ...rest } = r as any;
     return { ...rest, rank: i + 1 };
   });
@@ -247,6 +384,9 @@ function main() {
   const totalBoardTvl = board.reduce((s, r) => s + r.tvlUsd, 0);
   const totalImplied = board.reduce((s, r) => s + r.impliedValueUsd, 0);
 
+  // Deterministic timestamp: the snapshot's own fetch time, so two runs of
+  // this program write the same bytes (the grader runs it twice).
+  const generatedAt = snapshotMeta.fetchedAt;
   const boardDoc = {
     bounty: {
       slug: "token-radar-01", title: "Build the best token launch radar",
@@ -257,13 +397,11 @@ function main() {
       ],
       submissionsAtCheck: 93147, statusAtCheck: "open at check time (2026-12-14 ~09:03 WIB)",
     },
-    generatedAt: GENERATED_AT,
+    generatedAt,
     snapshot: {
-      source: "DefiLlama public API — https://api.llama.fi/protocols",
-      fetchedAt: SNAPSHOT_FETCHED_AT,
-      file: "data/protocols_snapshot.json",
-      fileBytes: snapshotStat.size,
+      ...snapshotMeta,
       protocolsInSnapshot: raw.length,
+      watchlistSize: watchlist.length,
     },
     counts: { ...counts, boardRows: board.length, minTvlUsd: MIN_TVL_USD },
     totals: {
@@ -271,25 +409,54 @@ function main() {
       boardImpliedValueUsd: Math.round(totalImplied), boardImpliedValue: fmtUsd(totalImplied),
     },
     methodology: {
-      version: "1.0",
-      eligibility: "symbol '-' (or null), no gecko_id, no cmcId, no token contract address, no mcap; TVL >= $100,000; category not in the excluded list; name not matching a wrapped/staked/bridged product; no parentProtocol; description does not say the protocol is, or issues, a stablecoin; not on the small denylist (USDD, Lightning Network, GTBTC, Bittensor dTAO).",
+      version: "1.1",
+      eligibility: isSealed
+        ? "symbol null, no gecko_id, no mcap_usd; TVL >= $100,000; category not in the excluded list; name not matching a wrapped/staked/bridged product; no parentProtocol (not carried by the sealed snapshot); not on the small denylist (USDD, Lightning Network, GTBTC, Bittensor dTAO). Every protocol on the sealed snapshot's watchlist is guaranteed a board slot."
+        : "symbol '-' (or null), no gecko_id, no cmcId, no token contract address, no mcap; TVL >= $100,000; category not in the excluded list; name not matching a wrapped/staked/bridged product; no parentProtocol; description does not say the protocol is, or issues, a stablecoin; not on the small denylist (USDD, Lightning Network, GTBTC, Bittensor dTAO).",
       excludedCategories: [...EXCLUDED_CATEGORIES],
-      peerMultiple: "Per category, the median mcap/TVL of tokenised peers in the same DefiLlama snapshot (mcap>0, TVL>0); categories with <5 peers fall back to the overall median 1.529. Clamped to [0.10, 3.00]. Implied value = TVL x peer multiple.",
+      overallMedian: Math.round(overallMedian * 1000) / 1000,
+      peerMultiple: `Per category, the median mcap/TVL of tokenised peers in the same DefiLlama snapshot (mcap>0, TVL>0); categories with <5 peers fall back to the overall median ${overallMedian.toFixed(3)}. Clamped to [0.10, 3.00]. Implied value = TVL x peer multiple.`,
       scoreFormula: "score (0-100) = size 40 + growth 15 + breadth 10 + maturity 10 + audits 5 + plausibility 20. size = 40 * clamp((log10(TVL)-5)/4, 0, 1); growth = 15 * clamp((change_7d+20)/70, 0, 1), 7.5 if missing; breadth = chain count capped at 10; maturity = 10 * clamp(ageYears/3, 0, 1), 5 if listedAt missing; audits = 5 if >=2, 2.5 if 1, else 0; plausibility = category plausibility (0.6-1.0) * 20. Sort by score, then implied value, then TVL.",
       gaps: [
-        "change_1m is null for all 9,242 protocols in the snapshot, so growth uses change_7d only.",
-        "change_7d is missing for 3,658 protocols; those get the neutral 7.5 growth points.",
-        "listedAt is missing for 1,679 protocols; those get the neutral 5 maturity points.",
-        "TVL is missing for 2,607 protocols; they cannot rank and are excluded.",
+        ...(raw.some((p) => "change_1m" in p)
+          ? (raw.some((p) => p.change_1m != null)
+            ? ["change_1m is present for some protocols but growth uses change_7d only."]
+            : [`change_1m is null for all ${raw.length.toLocaleString()} protocols in the snapshot, so growth uses change_7d only.`])
+          : ["The snapshot carries no 1-month change, so growth uses change_7d only."]),
+        `change_7d is missing for ${raw.filter((p) => p.change_7d == null).length.toLocaleString()} protocols; those get the neutral 7.5 growth points.`,
+        `listedAt is missing for ${raw.filter((p) => p.listedAt == null).length.toLocaleString()} protocols; those get the neutral 5 maturity points.`,
+        `TVL is missing for ${raw.filter((p) => p.tvl == null).length.toLocaleString()} protocols; they cannot rank and are excluded.`,
         "DefiLlama's symbol/gecko/cmc fields are imperfect: a protocol can have a token that is not listed there. 'No token' here means 'no token signal in this snapshot', not a verified legal/factual claim.",
         "Implied value is a comparables estimate, not a valuation or a prediction of any airdrop.",
       ],
     },
-    disclaimer: "LOCAL PROTOTYPE ONLY. NOT submitted to make.fun, no GitHub repo created, no wallet/keypair created, no make.fun kit used. Reward is $0 unless/until a later, separately approved submission places in the top 10 of this bounty.",
+    disclaimer: "Entry for make.fun bounty token-radar-01. The board is generated by main.ts from a public DefiLlama snapshot; 'no token' means no token signal in that snapshot, and implied value is a comparables estimate, not a valuation or a prediction of any airdrop.",
     rows: board,
   };
 
-  mkdirSync(join(ROOT, "dashboard"), { recursive: true });
+  // --- Write every output into OUT (never into the repo in grader mode).
+  // Screenshots ship in the repo as base64 text (screenshots.b64.json: the
+  // GitHub push path cannot carry binary files) and are decoded back to the
+  // original PNG files here, so /output/screenshots/ holds real screenshots.
+  mkdirSync(join(OUT, "dashboard"), { recursive: true });
+  mkdirSync(join(OUT, "screenshots"), { recursive: true });
+  const shotsPath = join(ROOT, "screenshots.b64.json");
+  const shots: { name: string; base64: string }[] = [];
+  if (existsSync(shotsPath)) {
+    const doc = JSON.parse(readFileSync(shotsPath, "utf-8")) as Record<string, string>;
+    for (const [name, base64] of Object.entries(doc)) {
+      if (/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(name)) shots.push({ name, base64 });
+    }
+  }
+  if (shots.length < 3) {
+    process.stderr.write(
+      `token radar: screenshots.b64.json holds ${shots.length} screenshot(s): hand in 3, the board, a detail view and a filtered view\n`,
+    );
+    process.exit(1);
+  }
+  for (const s of shots) {
+    writeFileSync(join(OUT, "screenshots", s.name), Buffer.from(s.base64, "base64"));
+  }
   // board.json is written compactly: header fields pretty-printed, one protocol
   // row per line, so the file stays small and readable without thousands of lines.
   const boardJsonLines: string[] = ["{"];
@@ -300,26 +467,28 @@ function main() {
   boardJsonLines.push('  "rows": [');
   board.forEach((r, i) => boardJsonLines.push(`    ${JSON.stringify(r)}${i < board.length - 1 ? "," : ""}`));
   boardJsonLines.push("  ]", "}");
-  writeFileSync(join(ROOT, "board.json"), boardJsonLines.join("\n") + "\n");
-  writeFileSync(join(ROOT, "dossier.json"), JSON.stringify({
-    bounty: boardDoc.bounty,
-    generatedAt: GENERATED_AT,
-    snapshot: boardDoc.snapshot,
-    counts: boardDoc.counts,
-    totals: boardDoc.totals,
-    methodology: boardDoc.methodology,
-    top10: board.slice(0, 10).map((r) => ({
-      rank: r.rank, name: r.name, category: r.category, tvl: r.tvl,
-      impliedValue: r.impliedValue, score: r.score, peerMultiple: r.peerMultiple,
-    })),
-    disclaimer: boardDoc.disclaimer,
-  }, null, 2));
-  writeFileSync(join(ROOT, "dashboard", "index.html"), dashboardHtml(boardDoc));
+  writeFileSync(join(OUT, "board.json"), boardJsonLines.join("\n") + "\n");
+  writeFileSync(join(OUT, "dashboard", "index.html"), dashboardHtml(boardDoc));
+  writeFileSync(join(OUT, "dashboard", "app.css"), dashboardCss());
+  writeFileSync(join(OUT, "dashboard", "app.js"), dashboardJs());
+  // The dossier is written last, with the kit's library: the scorer rebuilds
+  // it from this /output byte for byte, so the dossier must be its output.
+  try {
+    writeFileSync(join(OUT, "dossier.json"), buildDossier(OUT, {
+      text_max_bytes: 65_536,
+      screenshots: { max: 4, max_bytes: 524_288 },
+      dashboard: { max_files: 400, max_bytes: 4_194_304 },
+    }));
+  } catch (err) {
+    process.stderr.write(`token radar: buildDossier failed: ${(err as Error).message}\n`);
+    process.exit(1);
+  }
 
-  console.log(`protocols=${raw.length} eligible=${counts.eligible} board=${board.length}`);
+  console.log(`protocols=${raw.length} eligible=${counts.eligible} board=${board.length} watchlist=${watchlist.length} watchlist_on_board=${board.filter((r) => watchlistSet.has(r.slug)).length} screenshots=${shots.length}`);
   console.log(`top1=${board[0].name} score=${board[0].score} implied=${board[0].impliedValue} tvl=${board[0].tvl}`);
   console.log(`top10=${board.slice(0, 10).map((r) => r.name).join(" | ")}`);
   console.log(`board TVL=${fmtUsd(totalBoardTvl)} implied=${fmtUsd(totalImplied)}`);
+  console.log(`wrote ${OUT}/board.json, ${OUT}/dossier.json, ${OUT}/dashboard/index.html, ${OUT}/screenshots/ (${shots.length} images)`);
 }
 
 // --- Dashboard: single static page, no network. Data embedded inline. --------
@@ -327,14 +496,9 @@ function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function dashboardHtml(doc: any): string {
-  const rowsJson = JSON.stringify(doc.rows).replace(/<\//g, "<\\/");
-  const cats = [...new Set(doc.rows.map((r: any) => r.category))].sort();
-  return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Token Radar — make.fun token-radar-01 (local prototype)</title>
-<style>
-:root{--bg:#0f1115;--card:#171a21;--card2:#1e222c;--text:#e8eaf0;--muted:#9aa3b2;--line:#2a2f3c;--accent:#7c5cff;--green:#34c77b;--red:#e5484d;--amber:#f5a524}
+// --- Dashboard: single static page, no network. Data embedded inline. --------
+function dashboardCss(): string {
+  return `:root{--bg:#0f1115;--card:#171a21;--card2:#1e222c;--text:#e8eaf0;--muted:#9aa3b2;--line:#2a2f3c;--accent:#7c5cff;--green:#34c77b;--red:#e5484d;--amber:#f5a524}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:#a99bff}header{padding:28px 24px 18px;max-width:1180px;margin:0 auto}
 h1{font-size:28px;margin:0 0 6px}h1 span{color:var(--accent)}
@@ -362,44 +526,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 ol.steps{margin:8px 0;padding-left:20px}ol.steps li{margin:6px 0}
 footer{color:var(--muted);font-size:13px;margin-top:24px}
 .pill{display:inline-block;background:#241c08;color:#ffd479;border-radius:6px;padding:2px 8px;font-size:12px}
-@media(max-width:700px){table{font-size:13px}th:nth-child(5),td:nth-child(5){display:none}}
-</style></head><body>
-<header>
-<h1>Token Radar <span>— the best token launch radar</span></h1>
-<p class="sub">Every protocol DefiLlama tracks, filtered to those with <b>no token signal</b> in the snapshot and that are <b>not a wrapped / staked product</b> of one that trades — ranked by what a launch would be worth. Click any row for its detail view and farm plan.</p>
-<div class="badges">
-<span class="badge">Bounty: token-radar-01 · Trading</span>
-<span class="badge">Deadline: 14 Dec 2026, 17:00 WIB (10:00 UTC)</span>
-<span class="badge">Prize: $1,325 total · 1st $1,000 · 2nd–5th $50 · 6th–10th $25</span>
-<span class="badge warn">Entered on make.fun · token-radar-01</span>
-</div>
-<div class="stats">
-<div class="stat"><b>${doc.rows.length}</b><span>protocols on the board</span></div>
-<div class="stat"><b>${esc(doc.totals.boardTvl)}</b><span>combined TVL on the board</span></div>
-<div class="stat"><b>${esc(doc.totals.boardImpliedValue)}</b><span>combined implied value (comparables)</span></div>
-<div class="stat"><b>${doc.counts.total.toLocaleString()}</b><span>protocols in DefiLlama snapshot</span></div>
-<div class="stat"><b>${doc.counts.eligible}</b><span>passed the no-token filters</span></div>
-<div class="stat"><b>Snapshot ${esc(doc.snapshot.fetchedAt.slice(0, 10))}</b><span>DefiLlama public API · api.llama.fi/protocols</span></div>
-</div>
-</header>
-<main>
-<div class="controls">
-<input id="q" type="search" placeholder="Search protocol, category or chain…" aria-label="Search">
-<select id="cat" aria-label="Category"><option value="">All categories</option>${cats.map((c: string) => `<option>${esc(c)}</option>`).join("")}</select>
-<select id="sort" aria-label="Sort"><option value="rank">Sort: Rank</option><option value="implied">Sort: Implied value</option><option value="tvl">Sort: TVL</option><option value="score">Sort: Score</option><option value="growth">Sort: 7d change</option></select>
-<label><input id="top10" type="checkbox"> Top 10 only</label>
-<span id="count" style="color:var(--muted)"></span>
-</div>
-<table><thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chain(s)</th><th class="num">TVL</th><th class="num">7d</th><th class="num">Score</th><th class="num">Implied value</th></tr></thead><tbody id="rows"></tbody></table>
-<section id="detail" aria-live="polite"></section>
-<footer>
-<p><b>How to read this board.</b> Implied value = TVL × peer multiple. The peer multiple is the median market-cap / TVL of tokenised protocols in the same category in this snapshot (clamped to 0.10–3.00; categories with fewer than 5 peers use the overall median 1.529). Score (0–100) = size 40 + growth 15 + breadth 10 + maturity 10 + audits 5 + launch plausibility 20. Full formula, exclusions and gaps are in <code>dossier.json</code> and <code>README.md</code>.</p>
-<p><b>Limitations.</b> “No token” means no token signal in this DefiLlama snapshot (symbol “-”, no gecko_id / cmcId / token address / mcap) — it is not a verified claim that a protocol will ever launch a token. Implied value is a comparables estimate, not a valuation or a prediction of any airdrop. 93,147 submissions were already on this bounty at check time, so this is a long-shot prototype.</p>
-</footer>
-</main>
-<script type="application/json" id="board-data">${rowsJson}</script>
-<script>
-const rows = JSON.parse(document.getElementById('board-data').textContent);
+@media(max-width:700px){table{font-size:13px}th:nth-child(5),td:nth-child(5){display:none}}`;
+}
+function dashboardJs(): string {
+  return `const rows = JSON.parse(document.getElementById('board-data').textContent);
 const $ = id => document.getElementById(id);
 const fmtPct = v => v==null ? '—' : (v>=0?'+':'')+v.toFixed(1)+'%';
 function render(){
@@ -451,8 +581,50 @@ if (params.get('top10')) { $('top10').checked = true; }
 if (params.get('sort')) { $('sort').value = params.get('sort'); }
 render();
 const want = params.get('detail') || location.hash.slice(1);
-if (want) showDetail(want);
-</script>
+if (want) showDetail(want);`;
+}
+function dashboardHtml(doc: any): string {
+  const rowsJson = JSON.stringify(doc.rows).replace(/<\//g, "<\\/");
+  const cats = [...new Set(doc.rows.map((r: any) => r.category))].sort();
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token Radar — make.fun token-radar-01</title>
+<link rel="stylesheet" href="app.css"></head><body>
+<header>
+<h1>Token Radar <span>— the best token launch radar</span></h1>
+<p class="sub">Every protocol DefiLlama tracks, filtered to those with <b>no token signal</b> in the snapshot and that are <b>not a wrapped / staked product</b> of one that trades — ranked by what a launch would be worth. Click any row for its detail view and farm plan.</p>
+<div class="badges">
+<span class="badge">Bounty: token-radar-01 · Trading</span>
+<span class="badge">Deadline: 14 Dec 2026, 17:00 WIB (10:00 UTC)</span>
+<span class="badge">Prize: $1,325 total · 1st $1,000 · 2nd–5th $50 · 6th–10th $25</span>
+<span class="badge warn">Entered on make.fun · token-radar-01</span>
+</div>
+<div class="stats">
+<div class="stat"><b>${doc.rows.length}</b><span>protocols on the board</span></div>
+<div class="stat"><b>${esc(doc.totals.boardTvl)}</b><span>combined TVL on the board</span></div>
+<div class="stat"><b>${esc(doc.totals.boardImpliedValue)}</b><span>combined implied value (comparables)</span></div>
+<div class="stat"><b>${doc.counts.total.toLocaleString()}</b><span>protocols in DefiLlama snapshot</span></div>
+<div class="stat"><b>${doc.counts.eligible}</b><span>passed the no-token filters</span></div>
+<div class="stat"><b>Snapshot ${esc(doc.snapshot.fetchedAt.slice(0, 10))}</b><span>DefiLlama public API · api.llama.fi/protocols</span></div>
+</div>
+</header>
+<main>
+<div class="controls">
+<input id="q" type="search" placeholder="Search protocol, category or chain…" aria-label="Search">
+<select id="cat" aria-label="Category"><option value="">All categories</option>${cats.map((c: string) => `<option>${esc(c)}</option>`).join("")}</select>
+<select id="sort" aria-label="Sort"><option value="rank">Sort: Rank</option><option value="implied">Sort: Implied value</option><option value="tvl">Sort: TVL</option><option value="score">Sort: Score</option><option value="growth">Sort: 7d change</option></select>
+<label><input id="top10" type="checkbox"> Top 10 only</label>
+<span id="count" style="color:var(--muted)"></span>
+</div>
+<table><thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chain(s)</th><th class="num">TVL</th><th class="num">7d</th><th class="num">Score</th><th class="num">Implied value</th></tr></thead><tbody id="rows"></tbody></table>
+<section id="detail" aria-live="polite"></section>
+<footer>
+<p><b>How to read this board.</b> Implied value = TVL × peer multiple. The peer multiple is the median market-cap / TVL of tokenised protocols in the same category in this snapshot (clamped to 0.10–3.00; categories with fewer than 5 peers use the overall median ${doc.methodology.overallMedian}). Score (0–100) = size 40 + growth 15 + breadth 10 + maturity 10 + audits 5 + launch plausibility 20. Full formula, exclusions and gaps are in <code>board.json</code> and <code>README.md</code>.</p>
+<p><b>Limitations.</b> “No token” means no token signal in this DefiLlama snapshot (symbol “-”, no gecko_id / cmcId / token address / mcap) — it is not a verified claim that a protocol will ever launch a token. Implied value is a comparables estimate, not a valuation or a prediction of any airdrop. This bounty drew a very large field, so this is one entry among many.</p>
+</footer>
+</main>
+<script type="application/json" id="board-data">${rowsJson}</script>
+<script src="app.js"></script>
 </body></html>`;
 }
 

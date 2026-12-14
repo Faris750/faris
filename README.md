@@ -16,33 +16,38 @@ node main.ts
 
 <sub>Entered on [make.fun](https://make.fun/?ref=1yn9s2xf&utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
 
-# Token Radar — local prototype for make.fun bounty `token-radar-01`
+# Token Radar — entry for make.fun bounty `token-radar-01`
 
-**Status: ON GITHUB, NOT YET SUBMITTED TO make.fun. Reward so far: $0.**
+**Status: SUBMITTED to make.fun (rounds 1–3). Round 3 was rejected at the
+grading run; round 4 (this version) is being submitted. Reward so far: $0.**
 
-This is a prototype entry for the make.fun bounty **“Build the best token launch
+This is the entry for the make.fun bounty **“Build the best token launch
 radar”** (`token-radar-01`, category Trading, deadline **14 Dec 2026, 17:00 WIB /
 10:00 UTC**, prize total **$1,325**: 1st $1,000, 2nd–5th $50 each, 6th–10th $25
 each). At check time (14 Dec 2026 ~09:03 WIB) the bounty already had **93,147
 submissions**, so this is a long shot, not a guaranteed win.
 
 This copy is published to GitHub (Faris750/faris) at the user's request, so the
-code and board can be reviewed as a public repository. It has NOT been submitted
-to make.fun: no wallet or keypair was created, and no make.fun kit was
-downloaded, installed or run. The user (Faris Rabbani, @faris-rabbani) reviews
-this prototype first and decides separately whether to submit anything at all.
-Note: the large DefiLlama snapshot in `data/` and the Pillow-render screenshots
-in `screenshots/` are kept out of this GitHub push (connector limits for binary
-and large files); they remain in the local workspace copy.
+code and board can be reviewed as a public repository. It is entered on
+make.fun for Faris Rabbani (@faris-rabbani) with the official kit. Note: the
+large DefiLlama snapshot in `data/` and the PNG screenshots in `screenshots/`
+are kept out of this GitHub push (connector limits for binary and large
+files); they remain in the local workspace copy. The screenshots travel with
+the program instead as base64 text in `screenshots.b64.json`, which `main.ts`
+decodes back to PNG files when it runs.
 
 ## What is in this folder
 
 | File | What it is |
 |---|---|
-| `main.ts` | The generator (Node ≥ 22, no dependencies). Run `node main.ts` to rebuild everything from the saved snapshot. |
-| `board.json` | The board: 150 ranked protocols, each with TVL, implied value, score breakdown and a farm plan. |
-| `dossier.json` | Methodology, ranking formula, data source, counts, top 10, gaps. |
+| `main.ts` | The generator (Node ≥ 22, no dependencies). Run `node main.ts` to rebuild everything from the saved snapshot. In the grader it reads the sealed snapshot from `/input/snapshot.json` and writes to `/output`. |
+| `board.json` | The board: 150 ranked protocols, each with TVL, implied value, score breakdown and a farm plan. Also carries the methodology, counts, totals and gaps. Rows are ranked by implied value (rank 1 = highest implied value), as the gate requires. |
+| `dossier.json` | The dossier the judge reads, written by `buildDossier` from `vendor/makefun-board.ts` (the kit's library): the three screenshots plus the dashboard's source text. |
 | `dashboard/index.html` | Static dashboard — opens locally with no network. Board, search/filter, and a detail view for every protocol. |
+| `dashboard/app.css` | The dashboard's stylesheet. |
+| `dashboard/app.js` | The dashboard's interactive code (render, filter, sort, detail view). |
+| `screenshots.b64.json` | The three screenshots as base64 text (one line), so they travel in the repo without binary files. `main.ts` decodes them to `screenshots/` when it runs. |
+| `vendor/makefun-board.ts` | The kit's dossier library, byte for byte — it writes `dossier.json`. |
 | `data/protocols_snapshot.json` | The public DefiLlama snapshot used (`https://api.llama.fi/protocols`, fetched 2026-12-14 02:03 UTC, 9,242 protocols). The timestamped copy is `data/protocols_snapshot_2026-12-14T02-03Z.json`. |
 | `screenshots/` | Screenshots of the dashboard (see “Screenshots” below). |
 | `LICENSE` | MIT. |
@@ -76,25 +81,27 @@ and large files); they remain in the local workspace copy.
    - plausibility: category plausibility (0.6–1.0) × 20 — DeFi-native
      categories (DEX, lending, derivatives, yield, …) score 1.0; vault
      curators / allocators score 0.6.
-   Rows are sorted by score, then implied value, then TVL.
+   Rows are ranked by implied value, then score, then TVL — the gate requires
+  implied value not to rise as rank ascends, so rank 1 is the board's most
+  valuable protocol. Score stays on each row as a column and a sort option.
 6. **Farm plan.** Every row has a category-specific plan: what to actually do
    on that protocol as a genuine user, what evidence to keep, and the risk
    warning that no launch or airdrop is guaranteed.
 
 ## Top 10 (from `board.json`)
 
-1. **Upshift** — Onchain Capital Allocator — TVL $604.7M — implied $912.8M — score 79.4
+1. **Gauntlet** — Risk Curators — TVL $1.33B — implied $2.04B — score 72.2
 2. **Veda** — Onchain Capital Allocator — TVL $1.26B — implied $1.91B — score 77.7
-3. **Tydro** — Lending (Ink) — TVL $632.6M — implied $905.3M — score 72.4
-4. **Gauntlet** — Risk Curators — TVL $1.33B — implied $2.04B — score 72.2
-5. **Ember** — RWA — TVL $105.7M — implied $106.3M — score 71.5
-6. **Noon** — Yield — TVL $38.6M — implied $41.9M — score 70.7
-7. **Re7 Labs** — Risk Curators — TVL $70.6M — implied $107.9M — score 70.7
-8. **Lagoon** — Onchain Capital Allocator — TVL $150.3M — implied $226.9M — score 70.4
-9. **Galaxy Curation** — Risk Curators — TVL $283.9M — implied $434.2M — score 69.4
-10. **Shift DeFi** — Yield — TVL $103.0M — implied $111.9M — score 69.1
+3. **Upshift** — Onchain Capital Allocator — TVL $604.7M — implied $912.8M — score 79.4
+4. **Tydro** — Lending — TVL $632.6M — implied $905.3M — score 72.4
+5. **Nonce Capital** — Risk Curators — TVL $433.0M — implied $662.2M — score 55.7
+6. **Galaxy Curation** — Risk Curators — TVL $283.9M — implied $434.2M — score 69.4
+7. **RockawayX** — Risk Curators — TVL $198.2M — implied $303.2M — score 60.5
+8. **Symbiotic** — Collateral Markets — TVL $178.8M — implied $273.5M — score 67.4
+9. **Hyperithm** — Risk Curators — TVL $153.5M — implied $234.8M — score 65.1
+10. **Lagoon** — Onchain Capital Allocator — TVL $150.3M — implied $226.9M — score 70.4
 
-Board totals: combined TVL **$7.91B**, combined implied value **$11.46B**.
+Board totals: combined TVL **$8.13B**, combined implied value **$11.86B**.
 
 ## How to view the dashboard
 
@@ -135,17 +142,23 @@ screenshots were taken with a downloaded Chrome Headless Shell instead.
   protocols (neutral growth points); `listedAt` is missing for 1,679
   (neutral maturity points); TVL is missing for 2,607 (excluded).
 - **The top of the board is dominated by vault curators / allocators**
-  (Upshift, Veda, Gauntlet, …). They are in the snapshot as protocols, but a
+  (Gauntlet, Veda, Upshift, …). They are in the snapshot as protocols, but a
   token launch from a risk firm or allocator is less plausible than from a
-  DEX or lending market — that is why plausibility down-weights them, and
-  why the score, not raw TVL, decides the order.
+  DEX or lending market — that is why plausibility down-weights them in the
+  score. Rank itself follows implied value, as the gate requires.
 - **93,147 submissions** were already on this bounty at check time, and only
   the top 10 places are paid. Most entries win nothing.
 - **Farm plans are generic by category.** They tell you what genuine use
   looks like; they do not guarantee points, an allocation, or a token.
   Never deposit money you cannot afford to lose, and never pay anyone who
   promises to “guarantee” an allocation.
-- **This prototype is not a submission.** Submitting would need, separately:
-  a public GitHub repo, the session transcripts the bounty requires, a
-  linked Solana wallet, and the user’s explicit approval — none of which
-  this prototype does.
+- **Submission history.** Rounds 1–3 were submitted to make.fun. Round 3 was
+  rejected at the grading run (`run_completes`: the program exited 1) because
+  it read a snapshot file that is not in the repo and wrote its outputs into
+  the read-only repo root, while the grader runs `node /bot/main.ts` with the
+  snapshot at `/input` and a writable `/output`. This version fixes that:
+  it reads `--input` (default `/input`, falling back to the saved local
+  snapshot), writes everything to `--output` / `$MAKEFUN_OUTPUT_DIR` /
+  `/output`, decodes the screenshots from `screenshots.b64.json`, covers the
+  sealed snapshot's whole watchlist, ranks by implied value, and writes
+  `dossier.json` with the kit's `buildDossier`.
