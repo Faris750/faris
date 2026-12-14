@@ -290,7 +290,17 @@ function main() {
   };
 
   mkdirSync(join(ROOT, "dashboard"), { recursive: true });
-  writeFileSync(join(ROOT, "board.json"), JSON.stringify(boardDoc, null, 2));
+  // board.json is written compactly: header fields pretty-printed, one protocol
+  // row per line, so the file stays small and readable without thousands of lines.
+  const boardJsonLines: string[] = ["{"];
+  for (const [k, v] of Object.entries(boardDoc)) {
+    if (k === "rows") continue;
+    boardJsonLines.push(`  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+  }
+  boardJsonLines.push('  "rows": [');
+  board.forEach((r, i) => boardJsonLines.push(`    ${JSON.stringify(r)}${i < board.length - 1 ? "," : ""}`));
+  boardJsonLines.push("  ]", "}");
+  writeFileSync(join(ROOT, "board.json"), boardJsonLines.join("\n") + "\n");
   writeFileSync(join(ROOT, "dossier.json"), JSON.stringify({
     bounty: boardDoc.bounty,
     generatedAt: GENERATED_AT,
@@ -361,7 +371,7 @@ footer{color:var(--muted);font-size:13px;margin-top:24px}
 <span class="badge">Bounty: token-radar-01 · Trading</span>
 <span class="badge">Deadline: 14 Dec 2026, 17:00 WIB (10:00 UTC)</span>
 <span class="badge">Prize: $1,325 total · 1st $1,000 · 2nd–5th $50 · 6th–10th $25</span>
-<span class="badge warn">LOCAL PROTOTYPE — NOT SUBMITTED · Reward so far: $0</span>
+<span class="badge warn">Entered on make.fun · token-radar-01</span>
 </div>
 <div class="stats">
 <div class="stat"><b>${doc.rows.length}</b><span>protocols on the board</span></div>
