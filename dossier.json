@@ -1,0 +1,177 @@
+{
+  "bounty": {
+    "slug": "token-radar-01",
+    "title": "Build the best token launch radar",
+    "category": "Trading",
+    "deadlineUtc": "2026-12-14T10:00:00Z",
+    "deadlineWib": "2026-12-14 17:00 WIB",
+    "prizeTotalUsd": 1325,
+    "prizeBands": [
+      {
+        "from": 1,
+        "to": 1,
+        "usd": 1000
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "usd": 50
+      },
+      {
+        "from": 6,
+        "to": 10,
+        "usd": 25
+      }
+    ],
+    "submissionsAtCheck": 93147,
+    "statusAtCheck": "open at check time (2026-12-14 ~09:03 WIB)"
+  },
+  "generatedAt": "2026-12-14T02:10:51.612Z",
+  "snapshot": {
+    "source": "DefiLlama public API — https://api.llama.fi/protocols",
+    "fetchedAt": "2026-12-14T02:03:00Z",
+    "file": "data/protocols_snapshot.json",
+    "fileBytes": 9881314,
+    "protocolsInSnapshot": 9242
+  },
+  "counts": {
+    "total": 9242,
+    "noTokenSignal": 4466,
+    "excludedCategory": 671,
+    "excludedWrappedName": 34,
+    "excludedParent": 1186,
+    "excludedLowTvl": 2148,
+    "excludedDenyName": 2,
+    "excludedStablecoinIssuer": 7,
+    "eligible": 418,
+    "boardRows": 150,
+    "minTvlUsd": 100000
+  },
+  "totals": {
+    "boardTvlUsd": 7910015264,
+    "boardTvl": "$7.91B",
+    "boardImpliedValueUsd": 11460558480,
+    "boardImpliedValue": "$11.46B"
+  },
+  "methodology": {
+    "version": "1.0",
+    "eligibility": "symbol '-' (or null), no gecko_id, no cmcId, no token contract address, no mcap; TVL >= $100,000; category not in the excluded list; name not matching a wrapped/staked/bridged product; no parentProtocol; description does not say the protocol is, or issues, a stablecoin; not on the small denylist (USDD, Lightning Network, GTBTC, Bittensor dTAO).",
+    "excludedCategories": [
+      "CEX",
+      "Bridge",
+      "Canonical Bridge",
+      "Liquid Staking",
+      "Staking Pool",
+      "Reserve Currency",
+      "Algo-Stables",
+      "CDP",
+      "Chain",
+      "Payments",
+      "Dual-Token Stablecoin",
+      "Cross Chain Bridge"
+    ],
+    "peerMultiple": "Per category, the median mcap/TVL of tokenised peers in the same DefiLlama snapshot (mcap>0, TVL>0); categories with <5 peers fall back to the overall median 1.529. Clamped to [0.10, 3.00]. Implied value = TVL x peer multiple.",
+    "scoreFormula": "score (0-100) = size 40 + growth 15 + breadth 10 + maturity 10 + audits 5 + plausibility 20. size = 40 * clamp((log10(TVL)-5)/4, 0, 1); growth = 15 * clamp((change_7d+20)/70, 0, 1), 7.5 if missing; breadth = chain count capped at 10; maturity = 10 * clamp(ageYears/3, 0, 1), 5 if listedAt missing; audits = 5 if >=2, 2.5 if 1, else 0; plausibility = category plausibility (0.6-1.0) * 20. Sort by score, then implied value, then TVL.",
+    "gaps": [
+      "change_1m is null for all 9,242 protocols in the snapshot, so growth uses change_7d only.",
+      "change_7d is missing for 3,658 protocols; those get the neutral 7.5 growth points.",
+      "listedAt is missing for 1,679 protocols; those get the neutral 5 maturity points.",
+      "TVL is missing for 2,607 protocols; they cannot rank and are excluded.",
+      "DefiLlama's symbol/gecko/cmc fields are imperfect: a protocol can have a token that is not listed there. 'No token' here means 'no token signal in this snapshot', not a verified legal/factual claim.",
+      "Implied value is a comparables estimate, not a valuation or a prediction of any airdrop."
+    ]
+  },
+  "top10": [
+    {
+      "rank": 1,
+      "name": "Upshift",
+      "category": "Onchain Capital Allocator",
+      "tvl": "$604.7M",
+      "impliedValue": "$912.8M",
+      "score": 79.4,
+      "peerMultiple": 1.509
+    },
+    {
+      "rank": 2,
+      "name": "Veda",
+      "category": "Onchain Capital Allocator",
+      "tvl": "$1.26B",
+      "impliedValue": "$1.91B",
+      "score": 77.7,
+      "peerMultiple": 1.509
+    },
+    {
+      "rank": 3,
+      "name": "Tydro",
+      "category": "Lending",
+      "tvl": "$632.6M",
+      "impliedValue": "$905.3M",
+      "score": 72.4,
+      "peerMultiple": 1.431
+    },
+    {
+      "rank": 4,
+      "name": "Gauntlet",
+      "category": "Risk Curators",
+      "tvl": "$1.33B",
+      "impliedValue": "$2.04B",
+      "score": 72.2,
+      "peerMultiple": 1.529
+    },
+    {
+      "rank": 5,
+      "name": "Ember",
+      "category": "RWA",
+      "tvl": "$105.7M",
+      "impliedValue": "$106.3M",
+      "score": 71.5,
+      "peerMultiple": 1.005
+    },
+    {
+      "rank": 6,
+      "name": "Noon",
+      "category": "Yield",
+      "tvl": "$38.6M",
+      "impliedValue": "$41.9M",
+      "score": 70.7,
+      "peerMultiple": 1.086
+    },
+    {
+      "rank": 7,
+      "name": "Re7 Labs",
+      "category": "Risk Curators",
+      "tvl": "$70.6M",
+      "impliedValue": "$107.9M",
+      "score": 70.7,
+      "peerMultiple": 1.529
+    },
+    {
+      "rank": 8,
+      "name": "Lagoon",
+      "category": "Onchain Capital Allocator",
+      "tvl": "$150.3M",
+      "impliedValue": "$226.9M",
+      "score": 70.4,
+      "peerMultiple": 1.509
+    },
+    {
+      "rank": 9,
+      "name": "Galaxy Curation",
+      "category": "Risk Curators",
+      "tvl": "$283.9M",
+      "impliedValue": "$434.2M",
+      "score": 69.4,
+      "peerMultiple": 1.529
+    },
+    {
+      "rank": 10,
+      "name": "Shift DeFi",
+      "category": "Yield",
+      "tvl": "$103.0M",
+      "impliedValue": "$111.9M",
+      "score": 69.1,
+      "peerMultiple": 1.086
+    }
+  ],
+  "disclaimer": "LOCAL PROTOTYPE ONLY. NOT submitted to make.fun, no GitHub repo created, no wallet/keypair created, no make.fun kit used. Reward is $0 unless/until a later, separately approved submission places in the top 10 of this bounty."
+}
