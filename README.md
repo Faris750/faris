@@ -96,16 +96,13 @@ node main.ts
 
 ## Screenshots
 
-` screenshots/` contains three screenshots of the dashboard. The headless
-Chrome bundled on this VM (`/opt/meta-chromium/chrome`) refuses to start
-here — it exits with “Hatch WebGL domain policy is required for browser
-startup” — and the Playwright Chromium download also failed on this VM, so
-real browser screenshots could not be taken here. The three images in
-`screenshots/` were therefore rendered with Python/Pillow from the same
-`board.json` data (same rows, values and layout as the dashboard) and are
-labelled as renders, not browser screenshots. Re-take them in a real browser
-before any submission: open the dashboard, screenshot the board, open a
-protocol detail, screenshot it, then apply a filter and screenshot that.
+`screenshots/` contains three real browser screenshots of the dashboard,
+taken with Chrome Headless Shell (Playwright, 1440×900) on 2026-12-14:
+01-board.png (the board), 02-detail-upshift.png (Upshift's detail view,
+opened by clicking its row), 03-filtered-lending.png (category filter
+Lending, 21 shown). The bundled Chrome on this VM refuses to start
+(“Hatch WebGL domain policy is required for browser startup”), so the
+screenshots were taken with a downloaded Chrome Headless Shell instead.
 
 ## Limitations — read before deciding anything
 
