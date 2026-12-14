@@ -67,10 +67,19 @@ decodes back to PNG files when it runs.
    issue, a stablecoin; and a small denylist (USDD, Lightning Network, GTBTC,
    Bittensor dTAO). TVL must be ≥ $100,000. That leaves **418 eligible**
    protocols; the board shows the top **150**.
-4. **Implied value.** Per category, the median market-cap / TVL of tokenised
-   peers in the same snapshot (categories with fewer than 5 peers fall back to
-   the overall median, 1.529), clamped to [0.10, 3.00].
-   `implied value = TVL × peer multiple`.
+4. **Implied value.** `implied value = TVL × peer multiple × growth × age
+   × plausibility × token status` — the snapshot's own figures, not TVL
+   alone. Per category, the median market-cap / TVL of tokenised peers in
+   the same snapshot (categories with fewer than 5 peers fall back to the
+   overall median, 1.529), clamped to [0.10, 3.00]; growth is
+   `1 + clamp(change_7d, −50%, +100%) / 100` (1.00 if missing); age is
+   `0.85 + 0.30 × clamp(years listed / 3, 0, 1)` measured against the
+   snapshot's own date (1.00 if missing); plausibility is the category
+   table (0.6–1.0); token status is 0.25 when the token already trades in
+   substance (denylist name, stablecoin, wrapped/staked product, version
+   marker) or the category is excluded as a launch candidate, else 1.00.
+   Each row carries its five factors in `valueFactors`, so the number can
+   be checked from the snapshot.
 5. **Score (0–100).** `size 40 + growth 15 + breadth 10 + maturity 10 +
    audits 5 + launch plausibility 20`.
    - size: `40 × clamp((log10(TVL) − 5) / 4, 0, 1)` — $100k to $1B.
@@ -84,24 +93,31 @@ decodes back to PNG files when it runs.
    Rows are ranked by implied value, then score, then TVL — the gate requires
   implied value not to rise as rank ascends, so rank 1 is the board's most
   valuable protocol. Score stays on each row as a column and a sort option.
-6. **Farm plan.** Every row has a category-specific plan: what to actually do
-   on that protocol as a genuine user, what evidence to keep, and the risk
-   warning that no launch or airdrop is guaranteed.
+6. **Farm plan.** Every row has a concrete, protocol-specific plan built
+   from the snapshot's own fields (category, chains, age, 7-day change):
+   a category-specific first action on the protocol's main chain with a
+   suggested starting deposit and a per-transaction gas estimate, a second
+   feature, the same action on a second chain where the protocol runs on
+   more than one, a weekly cadence over 8–12 weeks (young protocols) or
+   3–6 months, a fee budget for about 8 transactions using rough per-chain
+   gas estimates (labelled as estimates), and a record-keeping step with
+   the warning that the fees are spent whether or not a token ever
+   launches. Every step is 20–600 characters.
 
 ## Top 10 (from `board.json`)
 
-1. **Gauntlet** — Risk Curators — TVL $1.33B — implied $2.04B — score 72.2
-2. **Veda** — Onchain Capital Allocator — TVL $1.26B — implied $1.91B — score 77.7
-3. **Upshift** — Onchain Capital Allocator — TVL $604.7M — implied $912.8M — score 79.4
-4. **Tydro** — Lending — TVL $632.6M — implied $905.3M — score 72.4
-5. **Nonce Capital** — Risk Curators — TVL $433.0M — implied $662.2M — score 55.7
-6. **Galaxy Curation** — Risk Curators — TVL $283.9M — implied $434.2M — score 69.4
-7. **RockawayX** — Risk Curators — TVL $198.2M — implied $303.2M — score 60.5
-8. **Symbiotic** — Collateral Markets — TVL $178.8M — implied $273.5M — score 67.4
-9. **Hyperithm** — Risk Curators — TVL $153.5M — implied $234.8M — score 65.1
-10. **Lagoon** — Onchain Capital Allocator — TVL $150.3M — implied $226.9M — score 70.4
+1. **Gauntlet** — Risk Curators — TVL $1.33B — implied $1.27B — score 72.2
+2. **Veda** — Onchain Capital Allocator — TVL $1.26B — implied $1.20B — score 77.7
+3. **Tydro** — Lending — TVL $632.6M — implied $1.09B — score 72.4
+4. **Upshift** — Onchain Capital Allocator — TVL $604.7M — implied $671.7M — score 79.4
+5. **Galaxy Curation** — Risk Curators — TVL $283.9M — implied $472.3M — score 69.4
+6. **Nonce Capital** — Risk Curators — TVL $433.0M — implied $351.2M — score 55.7
+7. **Symbiotic** — Collateral Markets — TVL $178.8M — implied $243.0M — score 67.4
+8. **Curvance** — Lending — TVL $128.1M — implied $174.5M — score 64.8
+9. **RockawayX** — Risk Curators — TVL $198.2M — implied $158.6M — score 60.5
+10. **Hyperithm** — Risk Curators — TVL $153.5M — implied $153.0M — score 65.1
 
-Board totals: combined TVL **$8.13B**, combined implied value **$11.86B**.
+Board totals: combined TVL **$8.13B**, combined implied value **$9.05B**.
 
 ## How to view the dashboard
 
@@ -148,8 +164,9 @@ screenshots were taken with a downloaded Chrome Headless Shell instead.
   score. Rank itself follows implied value, as the gate requires.
 - **93,147 submissions** were already on this bounty at check time, and only
   the top 10 places are paid. Most entries win nothing.
-- **Farm plans are generic by category.** They tell you what genuine use
-  looks like; they do not guarantee points, an allocation, or a token.
+- **Farm plans are estimates, not promises.** Each plan is specific to its
+  protocol's category, chains, age and growth, with rough cost and duration
+  estimates; they do not guarantee points, an allocation, or a token.
   Never deposit money you cannot afford to lose, and never pay anyone who
   promises to “guarantee” an allocation.
 - **Submission history.** Rounds 1–3 were submitted to make.fun. Round 3 was

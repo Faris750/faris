@@ -24,10 +24,11 @@ function showDetail(slug){
   <p>${r.description||'No description in the snapshot.'}</p>
   <div class="grid">
   <div class="cell"><b>${r.tvl}</b><span>TVL</span></div>
-  <div class="cell"><b>${r.impliedValue}</b><span>Implied value (TVL × ${r.peerMultiple})</span></div>
+  <div class="cell"><b>${r.impliedValue}</b><span>Implied value = TVL × peer × growth × age × plaus. × status</span></div>
+  <div class="cell"><b>×${r.valueFactors.growth} · ×${r.valueFactors.age} · ×${r.valueFactors.plausibility} · ×${r.valueFactors.tokenStatus}</b><span>Value factors: growth · age · plausibility · token status</span></div>
   <div class="cell"><b>${r.score.toFixed(1)} / 100</b><span>Score</span></div>
   <div class="cell"><b>${fmtPct(r.change7d)}</b><span>TVL change, 7 days</span></div>
-  <div class="cell"><b>${r.peerMultiple}×</b><span>Peer multiple (n=${r.peerSampleSize})</span></div>
+  <div class="cell"><b>${r.peerMultiple}×</b><span>Peer multiple${r.peerSampleSize<5?' — overall median, only '+r.peerSampleSize+' tokenised peer'+(r.peerSampleSize===1?'':'s')+' in this category':' (n='+r.peerSampleSize+')'}</span></div>
   <div class="cell"><b>${r.audits}</b><span>Audits in snapshot</span></div>
   <div class="cell"><b>${r.ageDays==null?'—':r.ageDays+' days'}</b><span>Age since listed</span></div>
   <div class="cell"><b>${r.chainCount}</b><span>Chains</span></div>
